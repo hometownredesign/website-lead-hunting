@@ -21,7 +21,7 @@ jobs:
       - name: Check out the exact private candidate source commit
         uses: actions/checkout@v5
         with:
-          repository: hometownredesignsites/git-content-private
+          repository: hometownredesign/git-content-private
           ref: 026e7d8fa75ff16529e5452e143240d68ced5472
           token: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
           path: private-candidates
