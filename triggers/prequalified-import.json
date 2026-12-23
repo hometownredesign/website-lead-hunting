@@ -1,0 +1,7 @@
+{
+  "action": "import_and_enrich_69_site_list",
+  "source_ref": "experiment/website-quality-report-import",
+  "trigger_id": "chat-request-2026-12-23-initial-enrichment",
+  "requested_at_utc": "2026-12-23",
+  "skip_enrichment": false
+}
