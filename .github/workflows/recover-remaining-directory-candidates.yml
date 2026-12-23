@@ -1,0 +1,64 @@
+name: Targeted directory recovery for remaining prospects
+run-name: Directory-only recovery for 14 unresolved prospects
+on:
+  workflow_dispatch:
+  push:
+    branches: [git-chatgpt]
+    paths:
+      - triggers/directory-recovery-pass.json
+permissions:
+  contents: read
+concurrency:
+  group: remaining-directory-recovery
+  queue: max
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Checkout private recovery data
+        uses: actions/checkout@v5
+        with:
+          repository: hometownredesign/website-lead-hunting-operations
+          ref: git-chatgpt
+          token: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
+          persist-credentials: false
+          path: private-results
+      - name: Validate inputs and run directory-only recovery
+        run: |
+          set -euo pipefail
+          queue=private-results/imports/website-quality-report-69-recovery/RECOVERY_QUEUE.csv
+          prospects=private-results/imports/website-quality-report-69/PREQUALIFIED_PROSPECTS.csv
+          test -s "$queue"
+          test -s "$prospects"
+          python -m py_compile tools/recover_unfound_prospects.py tools/recover_remaining_directory_candidates.py
+          python -m unittest tests.test_recover_unfound_prospects tests.test_recover_remaining_directory_candidates -v
+          python -m tools.recover_remaining_directory_candidates --recovery-queue "$queue" --prospects "$prospects" --outdir work/directory-recovery
+          cat work/directory-recovery/DIRECTORY_RECOVERY_REPORT.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit enriched CSV and private search evidence
+        env:
+          PRIVATE_RESULTS_TOKEN: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
+        run: |
+          set -euo pipefail
+          master=imports/website-quality-report-69
+          evidence=imports/website-quality-report-69-directory-recovery
+          cp work/directory-recovery/PREQUALIFIED_PROSPECTS.csv "private-results/$master/PREQUALIFIED_PROSPECTS.csv"
+          mkdir -p "private-results/$evidence"
+          cp work/directory-recovery/DIRECTORY_* "private-results/$evidence/"
+          git -C private-results config user.name "github-actions[bot]"
+          git -C private-results config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C private-results add "$master/PREQUALIFIED_PROSPECTS.csv" "$evidence"
+          if ! git -C private-results diff --cached --quiet; then
+            git -C private-results commit -m "Add targeted directory research for 14 unresolved prospects"
+            auth=$(printf 'x-access-token:%s' "$PRIVATE_RESULTS_TOKEN" | base64 -w0)
+            git -c http.extraheader="AUTHORIZATION: basic $auth" -C private-results push origin git-chatgpt
+          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: directory-recovery-summary-${{ github.run_id }}
+          path: work/directory-recovery/DIRECTORY_RECOVERY_REPORT.json
+          retention-days: 7
