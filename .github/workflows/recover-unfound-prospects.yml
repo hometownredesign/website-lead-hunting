@@ -35,7 +35,7 @@ jobs:
           test -s private-results/imports/website-quality-report-69/PREQUALIFIED_PROSPECTS.csv
           python -m py_compile tools/recover_unfound_prospects.py
           python -m unittest tests.test_recover_unfound_prospects -v
-          python tools/recover_unfound_prospects.py --queue private-results/imports/website-quality-report-69/CONTACT_ENRICHMENT_QUEUE.csv --prospects private-results/imports/website-quality-report-69/PREQUALIFIED_PROSPECTS.csv --outdir work/recovery
+          python -m tools.recover_unfound_prospects --queue private-results/imports/website-quality-report-69/CONTACT_ENRICHMENT_QUEUE.csv --prospects private-results/imports/website-quality-report-69/PREQUALIFIED_PROSPECTS.csv --outdir work/recovery
           cat work/recovery/RECOVERY_REPORT.json >> "$GITHUB_STEP_SUMMARY"
       - name: Commit private recovery outputs
         env:
