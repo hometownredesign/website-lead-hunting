@@ -1,5 +1,5 @@
 name: Import and enrich prequalified prospects
-run-name: Prequalified prospect import - ${{ inputs.source_ref }}
+run-name: Prequalified prospect import - ${{ github.event.inputs.source_ref || '69-site-source' }}
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +13,11 @@ on:
         required: true
         default: false
         type: boolean
+  push:
+    branches:
+      - git-chatgpt
+    paths:
+      - "triggers/prequalified-import.json"
 permissions:
   contents: read
 concurrency:
@@ -21,12 +26,27 @@ concurrency:
   cancel-in-progress: false
 jobs:
   import:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message != 'Import enriched prequalified prospect outputs')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.ref_name }}
+      - name: Validate commit trigger
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          trigger=json.loads(Path("triggers/prequalified-import.json").read_text())
+          if trigger.get("action") != "import_and_enrich_69_site_list":
+              raise SystemExit("Unsupported or missing trigger action")
+          if trigger.get("source_ref") != "experiment/website-quality-report-import":
+              raise SystemExit("Unexpected source_ref; trigger must use the approved 69-site source branch")
+          print("Validated one-shot prequalified import trigger")
+          PY
       - uses: actions/checkout@v5
         with:
           repository: hometownredesign/website-lead-hunting-operations
@@ -36,7 +56,7 @@ jobs:
           path: private-results
       - name: Validate source ref and download the read-only mirror
         env:
-          SOURCE_REF: ${{ inputs.source_ref }}
+          SOURCE_REF: ${{ github.event.inputs.source_ref || 'experiment/website-quality-report-import' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -54,7 +74,7 @@ jobs:
           python -m unittest tests.test_prequalified_import -v
       - name: Import and enrich contacts
         env:
-          SKIP_ENRICHMENT: ${{ inputs.skip_enrichment }}
+          SKIP_ENRICHMENT: ${{ github.event.inputs.skip_enrichment || 'false' }}
         run: |
           args=(--source work/source/expanded-prospect-review-list.csv --outdir work/prequalified-import)
           if [[ "$SKIP_ENRICHMENT" == "true" ]]; then args+=(--skip-enrichment); fi
