@@ -1,0 +1,59 @@
+name: Recover unresolved prequalified prospects
+run-name: Recovery pass for first-pass not_found prospects
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prequalified-prospect-recovery
+  queue: max
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Checkout private first-pass results
+        uses: actions/checkout@v5
+        with:
+          repository: hometownredesign/website-lead-hunting-operations
+          ref: git-chatgpt
+          token: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
+          persist-credentials: false
+          path: private-results
+      - name: Validate inputs and run recovery
+        run: |
+          set -euo pipefail
+          test -s private-results/imports/website-quality-report-69/CONTACT_ENRICHMENT_QUEUE.csv
+          test -s private-results/imports/website-quality-report-69/PREQUALIFIED_PROSPECTS.csv
+          python -m py_compile tools/recover_unfound_prospects.py
+          python -m unittest tests.test_recover_unfound_prospects -v
+          python tools/recover_unfound_prospects.py \
+            --queue private-results/imports/website-quality-report-69/CONTACT_ENRICHMENT_QUEUE.csv \
+            --prospects private-results/imports/website-quality-report-69/PREQUALIFIED_PROSPECTS.csv \
+            --outdir work/recovery
+          cat work/recovery/RECOVERY_REPORT.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit private recovery outputs
+        env:
+          PRIVATE_RESULTS_TOKEN: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
+        run: |
+          set -euo pipefail
+          dest=imports/website-quality-report-69-recovery
+          mkdir -p "private-results/$dest"
+          cp work/recovery/* "private-results/$dest/"
+          git -C private-results config user.name "github-actions[bot]"
+          git -C private-results config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C private-results add "$dest"
+          if ! git -C private-results diff --cached --quiet; then
+            git -C private-results commit -m "Recover unresolved 69-site prospect enrichment"
+            auth=$(printf 'x-access-token:%s' "$PRIVATE_RESULTS_TOKEN" | base64 -w0)
+            git -c http.extraheader="AUTHORIZATION: basic $auth" -C private-results push origin git-chatgpt
+          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: prospect-recovery-summary-${{ github.run_id }}
+          path: work/recovery/RECOVERY_REPORT.json
+          retention-days: 7
