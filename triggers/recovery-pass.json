@@ -2,5 +2,6 @@
   "requested_at_utc": "2026-12-23T00:00:00Z",
   "purpose": "Run bounded recovery pass for first-pass not_found prospects",
   "source": "imports/website-quality-report-69/CONTACT_ENRICHMENT_QUEUE.csv",
-  "expected_unique_sites": 17
+  "expected_unique_sites": 17,
+  "retry_after_fix_utc": "2026-12-23T14:38:00Z"
 }
