@@ -115,7 +115,7 @@ def run(source,outdir,do_enrich):
    "external_source_csv_sha256":digest,"qualification_source":"public_website_quality_report_69_site_list",
    "qualification_status":"prequalified_external_pending_contact_review","internal_visual_assessment_status":"not_assessed",
    "score":"","average_factor_points_json":"","provisional_outcome":"","final_outcome":"","assessment_state":"external_prequalified_not_visually_assessed"}
-  prospects.append(rec);queue.append({k:rec.get(k,"") for k in ["source_index","business_name_candidate","location","website_url","email","phone","contact_name","contact_status","ContactSource","phone_source_url","contact_name_source_url","pages_inspected"]}|{"manual_review_required":str(not bool(rec["business_name_candidate"] or rec["email"] or rec["phone"])).lower()})
+  prospects.append(rec);queue.append({k:rec.get(k,"") for k in ["source_index","business_name_candidate","location","website_url","email","phone","contact_name","contact_status","ContactSource","phone_source_url","contact_name_source_url","pages_inspected"]}|{"manual_review_required":str(not bool(rec["business_name_candidate"] and rec["email"] and rec["phone"])).lower()})
  fields=list(prospects[0])
  def write(name,records,columns):
   with (outdir/name).open("w",encoding="utf-8-sig",newline="") as f:w=csv.DictWriter(f,fieldnames=columns,extrasaction="ignore");w.writeheader();w.writerows(records)
