@@ -1,0 +1,7 @@
+{
+  "requested_at_utc": "2026-12-23T15:00:00Z",
+  "purpose": "Run parser-fixed directory-only recovery for the 14 still_unresolved prospects",
+  "source": "imports/website-quality-report-69-recovery/RECOVERY_QUEUE.csv",
+  "expected_unique_sites": 14,
+  "website_retries": false
+}
