@@ -2,6 +2,10 @@ name: Recover unresolved prequalified prospects
 run-name: Recovery pass for first-pass not_found prospects
 on:
   workflow_dispatch:
+  push:
+    branches: [git-chatgpt]
+    paths:
+      - triggers/recovery-pass.json
 permissions:
   contents: read
 concurrency:
