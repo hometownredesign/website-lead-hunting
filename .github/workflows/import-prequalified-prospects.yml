@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: "Branch containing the authoritative 69-site prospect CSV"
+        description: "Branch containing the read-only 69-site mirror"
         required: true
         default: "experiment/website-quality-report-import"
         type: string
@@ -34,7 +34,7 @@ jobs:
           token: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
           persist-credentials: false
           path: private-results
-      - name: Validate source ref and download 69-site source
+      - name: Validate source ref and download the read-only mirror
         env:
           SOURCE_REF: ${{ inputs.source_ref }}
           GH_TOKEN: ${{ github.token }}
@@ -48,12 +48,16 @@ jobs:
           python -c 'import csv; p="work/source/expanded-prospect-review-list.csv"; r=list(csv.DictReader(open(p,encoding="utf-8-sig"))); assert len(r)==69 and len({x["lead_website"].lower() for x in r})==69, f"Expected 69 unique URLs, got {len(r)}"'
       - name: Install dependencies
         run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Compile importer and run offline regression tests
+        run: |
+          python -m py_compile tools/import_prequalified_prospects.py
+          python -m unittest tests.test_prequalified_import -v
       - name: Import and enrich contacts
         env:
           SKIP_ENRICHMENT: ${{ inputs.skip_enrichment }}
         run: |
           args=(--source work/source/expanded-prospect-review-list.csv --outdir work/prequalified-import)
-          [[ "$SKIP_ENRICHMENT" == "true" ]] && args+=(--skip-enrichment)
+          if [[ "$SKIP_ENRICHMENT" == "true" ]]; then args+=(--skip-enrichment); fi
           python tools/import_prequalified_prospects.py "${args[@]}" | tee import-report.json
           cat work/prequalified-import/IMPORT_REPORT.json >> "$GITHUB_STEP_SUMMARY"
       - name: Commit private intermediary outputs
@@ -69,7 +73,8 @@ jobs:
           git -C private-results add "$dest"
           if ! git -C private-results diff --cached --quiet; then
             git -C private-results commit -m "Import and enrich 69 prequalified website prospects"
-            git -C private-results push origin git-chatgpt
+            auth=$(printf 'x-access-token:%s' "$PRIVATE_RESULTS_TOKEN" | base64 -w0)
+            git -c http.extraheader="AUTHORIZATION: basic $auth" -C private-results push origin git-chatgpt
           fi
       - uses: actions/upload-artifact@v6
         with:
