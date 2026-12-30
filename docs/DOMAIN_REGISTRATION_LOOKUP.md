@@ -19,6 +19,10 @@ It does **not** calculate, modify, or feed any lead score, qualification, rankin
 
 ICANN designated RDAP the definitive source for gTLD registration data from 28 January 2025. IANA bootstrap files are used to discover authoritative RDAP servers for domains and IP addresses.
 
+## Serialized execution
+
+The script processes domains one at a time in a single sequential loop. Within each domain it performs RDAP, DNS, and IP-network RDAP requests sequentially; the HTTP client also spaces requests and caches repeated URLs. There is no thread pool, async fan-out, per-domain matrix, or parallel batch execution. The workflow concurrency group queues additional workflow runs rather than cancelling or overlapping them.
+
 ## Interpretation limits
 
 - A DNS provider label is a hostname-based hint, not proof of a commercial relationship.
