@@ -1,0 +1,111 @@
+name: Domain registration and DNS context lookup
+run-name: Domain context lookup (\${{ github.event_name }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Maximum unique High domains (0 = all)"
+        required: true
+        default: "0"
+        type: string
+  push:
+    branches: [git-chatgpt]
+    paths:
+      - triggers/domain-registration-lookup.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: domain-registration-context-lookup
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  lookup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out public lookup code
+        uses: actions/checkout@v5
+        with:
+          ref: \${{ github.ref_name }}
+          persist-credentials: false
+
+      - name: Validate one-shot trigger
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          trigger = json.loads(Path("triggers/domain-registration-lookup.json").read_text(encoding="utf-8"))
+          expected = {"action": "run_domain_registration_lookup", "source": "private_git_chatgpt_high_shortlist"}
+          if trigger != expected:
+              raise SystemExit("Unsupported domain lookup trigger")
+          print("Validated domain context lookup trigger.")
+          PY
+
+      - name: Check out private candidate data
+        uses: actions/checkout@v5
+        with:
+          repository: hometownredesign/website-lead-hunting-operations
+          ref: git-chatgpt
+          token: \${{ secrets.PRIVATE_RESULTS_TOKEN }}
+          persist-credentials: false
+          path: operations-data
+
+      - name: Install Python dependency
+        run: python -m pip install --disable-pip-version-check "tldextract==5.3.0"
+
+      - name: Compile and test
+        run: |
+          python -m py_compile tools/domain_registration_lookup.py
+          python -m unittest tests.test_domain_registration_lookup -v
+
+      - name: Run read-only domain and DNS lookups
+        env:
+          LOOKUP_LIMIT: \${{ github.event.inputs.limit || '0' }}
+        run: |
+          set -euo pipefail
+          [[ "$LOOKUP_LIMIT" =~ ^[0-9]+$ ]]
+          python tools/domain_registration_lookup.py \
+            --input operations-data/scores/HIGH_MEDIUM_CANDIDATES.csv \
+            --outdir work/domain-registration \
+            --limit "$LOOKUP_LIMIT" | tee work/domain-registration-run.json
+
+      - name: Save results to private operations branch
+        env:
+          PRIVATE_RESULTS_TOKEN: \${{ secrets.PRIVATE_RESULTS_TOKEN }}
+        run: |
+          set -euo pipefail
+          run_dir="domain-registration-lookups/run-\${GITHUB_RUN_ID}"
+          latest_dir="domain-registration-lookups/latest"
+          mkdir -p "operations-data/$run_dir" "operations-data/$latest_dir"
+          cp work/domain-registration/DOMAIN_REGISTRATION_LOOKUP.csv "operations-data/$run_dir/"
+          cp work/domain-registration/DOMAIN_REGISTRATION_REPORT.md "operations-data/$run_dir/"
+          cp work/domain-registration/DOMAIN_REGISTRATION_LOOKUP.csv "operations-data/$latest_dir/"
+          cp work/domain-registration/DOMAIN_REGISTRATION_REPORT.md "operations-data/$latest_dir/"
+          git -C operations-data config user.name "github-actions[bot]"
+          git -C operations-data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C operations-data add "$run_dir" "$latest_dir"
+          if ! git -C operations-data diff --cached --quiet; then
+            git -C operations-data commit -m "Record domain registration and DNS context lookup"
+            auth=$(printf 'x-access-token:%s' "$PRIVATE_RESULTS_TOKEN" | base64 -w0)
+            git -c http.extraheader="AUTHORIZATION: basic $auth" -C operations-data push origin HEAD:git-chatgpt
+          else
+            echo "No domain lookup output changes to commit."
+          fi
+
+      - name: Publish non-sensitive run summary
+        if: always()
+        run: |
+          {
+            echo "## Domain registration and DNS context lookup"
+            echo
+            echo "- Source: private \`git-chatgpt\` High provisional shortlist"
+            echo "- Candidate CSV: read-only; no score, classification, or contact fields changed"
+            echo "- Detailed CSV/report: saved only to the private operations repository"
+            echo "- This run records infrastructure/location context, not a lead-quality signal."
+          } >> "$GITHUB_STEP_SUMMARY"
