@@ -1,5 +1,5 @@
 name: Domain registration and DNS context lookup
-run-name: Domain context lookup (\${{ github.event_name }})
+run-name: Domain context lookup (${{ github.event_name }})
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
       limit:
         description: "Maximum unique High domains (0 = all)"
         required: true
-        default: "0"
+        default: "1"
         type: string
   push:
     branches: [git-chatgpt]
@@ -30,7 +30,7 @@ jobs:
       - name: Check out public lookup code
         uses: actions/checkout@v5
         with:
-          ref: \${{ github.ref_name }}
+          ref: ${{ github.ref_name }}
           persist-credentials: false
 
       - name: Validate one-shot trigger
@@ -41,7 +41,7 @@ jobs:
           import json
           from pathlib import Path
           trigger = json.loads(Path("triggers/domain-registration-lookup.json").read_text(encoding="utf-8"))
-          expected = {"action": "run_domain_registration_lookup", "source": "private_git_chatgpt_high_shortlist", "limit": 1}
+          expected = {"action": "run_domain_registration_lookup", "source": "private_git_chatgpt_high_shortlist", "limit": 1, "test_id": "smoke-test-2"}
           if trigger != expected:
               raise SystemExit("Unsupported domain lookup trigger")
           print("Validated domain context lookup trigger.")
@@ -52,7 +52,7 @@ jobs:
         with:
           repository: hometownredesign/website-lead-hunting-operations
           ref: git-chatgpt
-          token: \${{ secrets.PRIVATE_RESULTS_TOKEN }}
+          token: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
           persist-credentials: false
           path: operations-data
 
@@ -66,7 +66,7 @@ jobs:
 
       - name: Run read-only domain and DNS lookups
         env:
-          LOOKUP_LIMIT: \${{ github.event.inputs.limit || '1' }}
+          LOOKUP_LIMIT: ${{ github.event.inputs.limit || '1' }}
         run: |
           set -euo pipefail
           [[ "$LOOKUP_LIMIT" =~ ^[0-9]+$ ]]
@@ -78,10 +78,10 @@ jobs:
 
       - name: Save results to private operations branch
         env:
-          PRIVATE_RESULTS_TOKEN: \${{ secrets.PRIVATE_RESULTS_TOKEN }}
+          PRIVATE_RESULTS_TOKEN: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
         run: |
           set -euo pipefail
-          run_dir="domain-registration-lookups/run-\${GITHUB_RUN_ID}"
+          run_dir="domain-registration-lookups/run-${GITHUB_RUN_ID}"
           latest_dir="domain-registration-lookups/latest"
           mkdir -p "operations-data/$run_dir" "operations-data/$latest_dir"
           cp work/domain-registration/DOMAIN_REGISTRATION_LOOKUP.csv "operations-data/$run_dir/"
