@@ -349,6 +349,9 @@ def main():
         except LookupErrorDetail as exc:
             raise SystemExit(f"Could not load IANA {key} RDAP bootstrap: {exc}")
     ip_cache, rows = {}, []
+    # Intentionally serial: finish every RDAP/DNS/IP request for one domain
+    # before starting the next. Do not replace this loop with threads, asyncio,
+    # a process pool, or a matrix job; predictable provider request rates matter.
     for index, record in enumerate(records, 1):
         print(f"[{index}/{len(records)}] {record['domain']}", flush=True)
         try:
