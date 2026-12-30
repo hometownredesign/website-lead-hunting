@@ -1,0 +1,63 @@
+name: Restore domain registration lookup artifact
+
+on:
+  push:
+    branches: [git-chatgpt]
+    paths:
+      - ".github/workflows/restore-domain-registration-artifact.yml"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download preserved run #8 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: domain-registration-lookup-52804391625
+          run-id: 52804391625
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: restored-artifact
+
+      - name: Check out private operations repository
+        uses: actions/checkout@v4
+        with:
+          repository: hometownredesign/website-lead-hunting-operations
+          ref: git-chatgpt
+          token: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
+          path: operations-data
+
+      - name: Validate and publish enriched candidate CSV
+        env:
+          PRIVATE_RESULTS_TOKEN: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
+        run: |
+          set -euo pipefail
+          csv="restored-artifact/operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv"
+          test -s "$csv"
+          python - <<'PY'
+          import csv
+          path = "restored-artifact/operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv"
+          with open(path, newline="", encoding="utf-8-sig") as f:
+              rows = list(csv.DictReader(f))
+          assert len(rows) == 172, f"Expected 172 rows, found {len(rows)}"
+          assert len({r["website_key"] for r in rows}) == 172, "Duplicate website_key values"
+          populated = sum(bool(r["Registrar-vs-DNS"].strip()) for r in rows)
+          assert populated == 151, f"Expected 151 enriched rows, found {populated}"
+          print(f"Validated {len(rows)} rows; {populated} registrar/DNS values populated.")
+          PY
+          cp "$csv" operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv
+          git -C operations-data config user.name "github-actions[bot]"
+          git -C operations-data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C operations-data add scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv
+          if git -C operations-data diff --cached --quiet; then
+            echo "Private enriched CSV already matches the artifact."
+            exit 0
+          fi
+          git -C operations-data commit -m "Apply registrar and DNS enrichment from run 52804391625"
+          git -C operations-data fetch origin git-chatgpt
+          git -C operations-data rebase FETCH_HEAD
+          git -C operations-data push origin HEAD:git-chatgpt
