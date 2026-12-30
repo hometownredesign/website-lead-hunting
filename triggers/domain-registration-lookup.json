@@ -1,5 +1,6 @@
 {
   "action": "run_domain_registration_lookup",
   "source": "private_git_chatgpt_high_shortlist",
-  "limit": 1
+  "limit": 1,
+  "test_id": "smoke-test-2"
 }
