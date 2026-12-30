@@ -154,6 +154,8 @@ jobs:
           if ! git -C operations-data diff --cached --quiet; then
             git -C operations-data commit -m "Record domain registration and DNS context lookup"
             auth=$(printf 'x-access-token:%s' "$PRIVATE_RESULTS_TOKEN" | base64 -w0)
+            git -C operations-data fetch origin git-chatgpt
+            git -C operations-data rebase FETCH_HEAD
             git -c http.extraheader="AUTHORIZATION: basic $auth" -C operations-data push origin HEAD:git-chatgpt
           else
             echo "No domain lookup output changes to commit."
