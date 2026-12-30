@@ -31,25 +31,54 @@ jobs:
           token: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
           path: operations-data
 
-      - name: Validate and publish enriched candidate CSV
-        env:
-          PRIVATE_RESULTS_TOKEN: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
+      - name: Apply nameserver fallback and publish enriched candidate CSV
         run: |
           set -euo pipefail
-          csv="restored-artifact/operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv"
-          test -s "$csv"
           python - <<'PY'
           import csv
-          path = "restored-artifact/operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv"
-          with open(path, newline="", encoding="utf-8-sig") as f:
-              rows = list(csv.DictReader(f))
-          assert len(rows) == 172, f"Expected 172 rows, found {len(rows)}"
-          assert len({r["website_key"] for r in rows}) == 172, "Duplicate website_key values"
-          populated = sum(bool(r["Registrar-vs-DNS"].strip()) for r in rows)
-          assert populated == 151, f"Expected 151 enriched rows, found {populated}"
-          print(f"Validated {len(rows)} rows; {populated} registrar/DNS values populated.")
+          from pathlib import Path
+
+          lookup_path = Path("restored-artifact/work/domain-registration/DOMAIN_REGISTRATION_LOOKUP.csv")
+          candidate_path = Path("restored-artifact/operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv")
+          assert lookup_path.is_file(), f"Missing lookup CSV: {lookup_path}"
+          assert candidate_path.is_file(), f"Missing candidate CSV: {candidate_path}"
+
+          with lookup_path.open(newline="", encoding="utf-8-sig") as f:
+              lookups = {r["domain"].strip().lower(): r for r in csv.DictReader(f)}
+          with candidate_path.open(newline="", encoding="utf-8-sig") as f:
+              reader = csv.DictReader(f)
+              fields = reader.fieldnames
+              rows = list(reader)
+
+          changed = 0
+          unresolved = []
+          for row in rows:
+              domain = (row.get("website_key") or "").strip().lower()
+              result = lookups.get(domain)
+              if not result:
+                  continue
+              registrar = (result.get("registrar") or "").strip() or "Unknown"
+              dns = (result.get("dns_provider_hint") or "").strip()
+              if dns.lower() in {"unidentified / custom", "unknown", ""}:
+                  dns = (result.get("live_dns_nameservers") or "").strip() or (result.get("registered_nameservers") or "").strip() or "Unknown"
+              if dns == "Unknown":
+                  unresolved.append(domain)
+              row["Registrar-vs-DNS"] = f"Registrar: {registrar}, DNS: {dns}"
+              changed += 1
+
+          assert len(rows) == 172, f"Expected 172 candidate rows, found {len(rows)}"
+          assert len(lookups) == 151, f"Expected 151 lookup rows, found {len(lookups)}"
+          assert changed == 151, f"Expected to update 151 candidates, updated {changed}"
+          assert not unresolved, f"Missing both live and registered nameservers for: {unresolved}"
+
+          out = Path("operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv")
+          with out.open("w", newline="", encoding="utf-8") as f:
+              writer = csv.DictWriter(f, fieldnames=fields, lineterminator="\\r\\n")
+              writer.writeheader()
+              writer.writerows(rows)
+          print(f"Updated {changed} candidate DNS labels using live NS first, RDAP NS second.")
           PY
-          cp "$csv" operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv
+
           git -C operations-data config user.name "github-actions[bot]"
           git -C operations-data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C operations-data add scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv
@@ -57,7 +86,7 @@ jobs:
             echo "Private enriched CSV already matches the artifact."
             exit 0
           fi
-          git -C operations-data commit -m "Apply registrar and DNS enrichment from run 52804391625"
+          git -C operations-data commit -m "Use nameserver hostnames for unidentified DNS providers"
           git -C operations-data fetch origin git-chatgpt
           git -C operations-data rebase FETCH_HEAD
           git -C operations-data push origin HEAD:git-chatgpt
