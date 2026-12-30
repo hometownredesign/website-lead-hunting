@@ -7,7 +7,7 @@ on:
       limit:
         description: "Maximum unique High domains (0 = all)"
         required: true
-        default: "1"
+        default: "0"
         type: string
   push:
     branches: [git-chatgpt]
@@ -41,7 +41,7 @@ jobs:
           import json
           from pathlib import Path
           trigger = json.loads(Path("triggers/domain-registration-lookup.json").read_text(encoding="utf-8"))
-          expected = {"action": "run_domain_registration_lookup", "source": "private_git_chatgpt_high_shortlist", "limit": 1, "test_id": "smoke-test-2"}
+          expected = {"action": "run_domain_registration_lookup", "source": "private_git_chatgpt_high_shortlist", "limit": 0, "test_id": "all-high-20261230"}
           if trigger != expected:
               raise SystemExit("Unsupported domain lookup trigger")
           print("Validated domain context lookup trigger.")
@@ -66,7 +66,7 @@ jobs:
 
       - name: Run read-only domain and DNS lookups
         env:
-          LOOKUP_LIMIT: ${{ github.event.inputs.limit || '1' }}
+          LOOKUP_LIMIT: ${{ github.event.inputs.limit || '0' }}
         run: |
           set -euo pipefail
           [[ "$LOOKUP_LIMIT" =~ ^[0-9]+$ ]]
@@ -75,6 +75,64 @@ jobs:
             --input operations-data/scores/HIGH_MEDIUM_CANDIDATES.csv \
             --outdir work/domain-registration \
             --limit "$LOOKUP_LIMIT" | tee work/domain-registration-run.json
+
+      - name: Merge verified registrar and DNS values into High rows
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          import tldextract
+
+          root = Path("operations-data")
+          source = root / "scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv"
+          lookup = Path("work/domain-registration/DOMAIN_REGISTRATION_LOOKUP.csv")
+          extract = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
+
+          def domain_of(value):
+              raw = (value or "").strip()
+              parsed = urlsplit(raw if "://" in raw else "https://" + raw)
+              host = (parsed.hostname or "").strip(".").lower()
+              if host.startswith("www."):
+                  host = host[4:]
+              try:
+                  host = host.encode("idna").decode("ascii")
+              except UnicodeError:
+                  return ""
+              parts = extract(host)
+              return f"{parts.domain}.{parts.suffix}".lower() if parts.domain and parts.suffix else ""
+
+          with lookup.open(encoding="utf-8-sig", newline="") as handle:
+              results = {row["domain"]: row for row in csv.DictReader(handle)}
+          with source.open(encoding="utf-8-sig", newline="") as handle:
+              reader = csv.DictReader(handle)
+              fields = list(reader.fieldnames or [])
+              rows = list(reader)
+          column = "Registrar-vs-DNS"
+          if column not in fields:
+              fields.append(column)
+          high_rows = updated = unresolved = 0
+          for row in rows:
+              if (row.get("provisional_outcome") or "").strip().lower() != "high":
+                  continue
+              high_rows += 1
+              result = results.get(domain_of(row.get("website_url", "")))
+              if not result:
+                  unresolved += 1
+                  continue
+              registrar = (result.get("registrar") or "").strip() or "Unknown"
+              dns = (result.get("dns_provider_hint") or "").strip() or "Unknown"
+              row[column] = f"Registrar: {registrar}, DNS: {dns}"
+              if result.get("rdap_status") != "found" or result.get("dns_lookup_status") != "resolved":
+                  unresolved += 1
+              updated += 1
+          with source.open("w", encoding="utf-8", newline="") as handle:
+              writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+              writer.writeheader()
+              writer.writerows(rows)
+          print(f"High rows: {high_rows}; rows populated: {updated}; rows with incomplete lookup evidence: {unresolved}")
+          PY
 
       - name: Save results to private operations branch
         env:
@@ -86,8 +144,10 @@ jobs:
           mkdir -p "operations-data/$run_dir" "operations-data/$latest_dir"
           cp work/domain-registration/DOMAIN_REGISTRATION_LOOKUP.csv "operations-data/$run_dir/"
           cp work/domain-registration/DOMAIN_REGISTRATION_REPORT.md "operations-data/$run_dir/"
+          cp operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv "operations-data/$run_dir/"
           cp work/domain-registration/DOMAIN_REGISTRATION_LOOKUP.csv "operations-data/$latest_dir/"
           cp work/domain-registration/DOMAIN_REGISTRATION_REPORT.md "operations-data/$latest_dir/"
+          cp operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv "operations-data/$latest_dir/"
           git -C operations-data config user.name "github-actions[bot]"
           git -C operations-data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C operations-data add "$run_dir" "$latest_dir"
