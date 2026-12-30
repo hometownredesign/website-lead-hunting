@@ -62,7 +62,7 @@ jobs:
       - name: Compile and test
         run: |
           python -m py_compile tools/domain_registration_lookup.py
-          python -m unittest tests.test_domain_registration_lookup -v
+          python -m unittest discover -s tests -p 'test_domain_registration_lookup.py' -v
 
       - name: Run read-only domain and DNS lookups
         env:
@@ -70,6 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$LOOKUP_LIMIT" =~ ^[0-9]+$ ]]
+          mkdir -p work
           python tools/domain_registration_lookup.py \
             --input operations-data/scores/HIGH_MEDIUM_CANDIDATES.csv \
             --outdir work/domain-registration \
