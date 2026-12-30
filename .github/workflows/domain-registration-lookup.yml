@@ -65,6 +65,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_domain_registration_lookup.py' -v
 
       - name: Run read-only domain and DNS lookups
+        id: domain_lookup
         env:
           LOOKUP_LIMIT: ${{ github.event.inputs.limit || '0' }}
         run: |
@@ -134,6 +135,19 @@ jobs:
           print(f"High rows: {high_rows}; rows populated: {updated}; rows with incomplete lookup evidence: {unresolved}")
           PY
 
+      - name: Preserve lookup results as a downloadable artifact
+        if: ${{ always() && steps.domain_lookup.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: domain-registration-lookup-${{ github.run_id }}
+          path: |
+            work/domain-registration/DOMAIN_REGISTRATION_LOOKUP.csv
+            work/domain-registration/DOMAIN_REGISTRATION_REPORT.md
+            work/domain-registration-run.json
+            operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Save results to private operations branch
         env:
           PRIVATE_RESULTS_TOKEN: ${{ secrets.PRIVATE_RESULTS_TOKEN }}
@@ -154,7 +168,7 @@ jobs:
           if ! git -C operations-data diff --cached --quiet; then
             git -C operations-data commit -m "Record domain registration and DNS context lookup"
             auth=$(printf 'x-access-token:%s' "$PRIVATE_RESULTS_TOKEN" | base64 -w0)
-            git -C operations-data fetch origin git-chatgpt
+            git -c http.extraheader="AUTHORIZATION: basic $auth" -C operations-data fetch origin git-chatgpt
             git -C operations-data rebase FETCH_HEAD
             git -c http.extraheader="AUTHORIZATION: basic $auth" -C operations-data push origin HEAD:git-chatgpt
           else
