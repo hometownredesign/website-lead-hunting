@@ -41,7 +41,7 @@ jobs:
           import json
           from pathlib import Path
           trigger = json.loads(Path("triggers/domain-registration-lookup.json").read_text(encoding="utf-8"))
-          expected = {"action": "run_domain_registration_lookup", "source": "private_git_chatgpt_high_shortlist", "limit": 0, "test_id": "all-high-20261230-retry"}
+          expected = {"action": "run_domain_registration_lookup", "source": "private_git_chatgpt_high_shortlist", "limit": 0, "test_id": "all-high-20261230-retry2"}
           if trigger != expected:
               raise SystemExit("Unsupported domain lookup trigger")
           print("Validated domain context lookup trigger.")
