@@ -41,7 +41,7 @@ jobs:
           import json
           from pathlib import Path
           trigger = json.loads(Path("triggers/domain-registration-lookup.json").read_text(encoding="utf-8"))
-          expected = {"action": "run_domain_registration_lookup", "source": "private_git_chatgpt_high_shortlist"}
+          expected = {"action": "run_domain_registration_lookup", "source": "private_git_chatgpt_high_shortlist", "limit": 1}
           if trigger != expected:
               raise SystemExit("Unsupported domain lookup trigger")
           print("Validated domain context lookup trigger.")
@@ -66,7 +66,7 @@ jobs:
 
       - name: Run read-only domain and DNS lookups
         env:
-          LOOKUP_LIMIT: \${{ github.event.inputs.limit || '0' }}
+          LOOKUP_LIMIT: \${{ github.event.inputs.limit || '1' }}
         run: |
           set -euo pipefail
           [[ "$LOOKUP_LIMIT" =~ ^[0-9]+$ ]]
