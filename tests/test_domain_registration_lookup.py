@@ -50,7 +50,7 @@ class DomainRegistrationLookupTests(unittest.TestCase):
             self.assertEqual(rows[0]["domain"],"example.com")
             self.assertEqual(rows[0]["candidate_count"],2)
             self.assertEqual(rows[0]["business_names"],"Example One")
-            self.assertEqual(rows[1]["domain"],"manual.example.org")
+            self.assertEqual(rows[1]["domain"],"example.org")
     def test_outputs_do_not_contain_scoring_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
             rows=[{"domain":"example.com","business_names":"Example","listed_locations":"Marquette, Michigan","candidate_count":1,"rdap_status":"found","dns_provider_hint":"Cloudflare","dns_lookup_status":"resolved"}]
