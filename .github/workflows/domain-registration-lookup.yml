@@ -56,7 +56,7 @@ jobs:
           if "domain" in trigger and (not isinstance(trigger["domain"], str) or not trigger["domain"].strip()):
               raise SystemExit("Trigger domain must be a non-empty registrable domain")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write("LOOKUP_DOMAIN=" + trigger.get("domain", "").strip() + "\\n")
+              env.write("LOOKUP_DOMAIN=" + trigger.get("domain", "").strip() + chr(10))
           print("Validated domain context lookup trigger.")
           PY
 
