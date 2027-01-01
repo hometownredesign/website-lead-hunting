@@ -192,6 +192,28 @@ def provider_hint(nameservers):
             return provider
     return "Unidentified / custom"
 
+
+def registrar_dns_value(result):
+    """Preserve partial evidence; use live nameservers when provider is unknown."""
+    rdap_status = (result.get("rdap_status") or "").strip()
+    dns_status = (result.get("dns_lookup_status") or "").strip()
+    registrar = (result.get("registrar") or "").strip() if rdap_status == "found" else ""
+    if not registrar:
+        registrar = f"unavailable ({rdap_status or 'not returned'})"
+
+    hint = (result.get("dns_provider_hint") or "").strip()
+    live_ns = (result.get("live_dns_nameservers") or "").strip()
+    registered_ns = (result.get("registered_nameservers") or "").strip()
+    if hint and hint != "Unidentified / custom":
+        dns = hint
+    elif live_ns:
+        dns = live_ns
+    elif dns_status == "resolved" and registered_ns:
+        dns = registered_ns
+    else:
+        dns = f"unavailable ({dns_status or 'not returned'})"
+    return f"Registrar: {registrar}, DNS: {dns}"
+
 def rdap_ip(ip, client, bootstraps):
     try:
         address = ipaddress.ip_address(ip)
@@ -234,12 +256,16 @@ def read_high_domains(path):
     grouped = defaultdict(lambda: {"business_names": set(), "listed_locations": set(), "candidate_count": 0})
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
-        required = {"website_url", "business_name", "location", "provisional_outcome"}
+        required = {"website_url", "business_name", "location"}
         missing = required - set(reader.fieldnames or [])
         if missing:
             raise ValueError("Candidate CSV missing columns: " + ", ".join(sorted(missing)))
         for row in reader:
-            if (row.get("provisional_outcome") or "").strip().lower() != "high":
+            outcomes = {
+                (row.get("provisional_outcome") or "").strip().lower(),
+                (row.get("final_outcome") or "").strip().lower(),
+            }
+            if "high" not in outcomes:
                 continue
             domain = registrable_domain(normalize_host(row.get("website_url", "")))
             if not domain:
@@ -337,8 +363,14 @@ def main():
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--outdir", required=True, type=Path)
     parser.add_argument("--limit", type=int, default=0, help="0 means all unique High domains")
+    parser.add_argument("--domain", default="", help="Optional exact registrable domain to look up")
     args = parser.parse_args()
     records = read_high_domains(args.input)
+    if args.domain:
+        target = registrable_domain(normalize_host(args.domain))
+        records = [record for record in records if record["domain"] == target]
+        if not records:
+            raise SystemExit(f"Requested domain is not present in the High shortlist: {target or args.domain}")
     if args.limit > 0:
         records = records[:args.limit]
     print(f"Selected {len(records)} unique domains from High provisional outcomes.")
