@@ -60,6 +60,10 @@ jobs:
           print("Validated domain context lookup trigger.")
           PY
 
+      - name: Set manual lookup domain
+        if: github.event_name == 'workflow_dispatch'
+        run: echo "LOOKUP_DOMAIN=${{ github.event.inputs.domain }}" >> "$GITHUB_ENV"
+
       - name: Check out private candidate data
         uses: actions/checkout@v5
         with:
@@ -81,7 +85,6 @@ jobs:
         id: domain_lookup
         env:
           LOOKUP_LIMIT: ${{ github.event.inputs.limit || '0' }}
-          LOOKUP_DOMAIN: ${{ github.event.inputs.domain || '' }}
         run: |
           set -euo pipefail
           [[ "$LOOKUP_LIMIT" =~ ^[0-9]+$ ]]
