@@ -9,6 +9,11 @@ on:
         required: true
         default: "0"
         type: string
+    domain:
+      description: "Optional exact registrable domain for a one-domain lookup"
+      required: false
+      default: ""
+      type: string
   push:
     branches: [git-chatgpt]
     paths:
@@ -84,7 +89,8 @@ jobs:
           python tools/domain_registration_lookup.py \
             --input operations-data/scores/HIGH_MEDIUM_CANDIDATES.csv \
             --outdir work/domain-registration \
-            --limit "$LOOKUP_LIMIT" | tee work/domain-registration-run.json
+            --limit "$LOOKUP_LIMIT" \
+            --domain "$LOOKUP_DOMAIN" | tee work/domain-registration-run.json
 
       - name: Merge verified registrar and DNS values into High rows
         run: |
