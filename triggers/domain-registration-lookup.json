@@ -2,6 +2,6 @@
   "action": "run_domain_registration_lookup",
   "source": "private_git_chatgpt_high_shortlist",
   "limit": 0,
-  "test_id": "targeted-rudolf-excavating-20270101",
+  "test_id": "targeted-rudolf-excavating-retry",
   "domain": "rudolfexcavating.com"
 }
