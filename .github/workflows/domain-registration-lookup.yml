@@ -165,7 +165,7 @@ jobs:
           cp operations-data/scores/HIGH_MEDIUM_CANDIDATES.csv "operations-data/$run_dir/"
           cp work/domain-registration/DOMAIN_REGISTRATION_LOOKUP.csv "operations-data/$latest_dir/"
           cp work/domain-registration/DOMAIN_REGISTRATION_REPORT.md "operations-data/$latest_dir/"
-          cp operations-data/scores/HIGH_MEDIUM_CANDIDATES_WITH_REGISTRAR_DNS.csv "operations-data/$latest_dir/"
+          cp operations-data/scores/HIGH_MEDIUM_CANDIDATES.csv "operations-data/$latest_dir/"
           git -C operations-data config user.name "github-actions[bot]"
           git -C operations-data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C operations-data add "$run_dir" "$latest_dir"
