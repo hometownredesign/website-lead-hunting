@@ -44,7 +44,7 @@ class DomainRegistrationLookupTests(unittest.TestCase):
     def test_only_high_rows_and_deduplicates_domains(self):
         with tempfile.TemporaryDirectory() as tmp:
             source=Path(tmp)/"candidates.csv"
-            source.write_text("website_url,business_name,location,provisional_outcome\nhttps://www.example.com,Example One,Marquette Michigan,high\nhttp://example.com,Example One,Marquette Michigan,high\nhttps://medium.example.net,Medium Co,Somewhere,medium\n",encoding="utf-8")
+            source.write_text("website_url,business_name,location,provisional_outcome,final_outcome\nhttps://www.example.com,Example One,Marquette Michigan,high,high\nhttp://example.com,Example One,Marquette Michigan,high,high\nhttps://medium.example.net,Medium Co,Somewhere,medium,medium\nhttps://manual.example.org,Manual High,Marquette Michigan,,high\n",encoding="utf-8")
             rows=read_high_domains(source)
             self.assertEqual(len(rows),2)
             self.assertEqual(rows[0]["domain"],"example.com")
