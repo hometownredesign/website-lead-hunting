@@ -2,9 +2,9 @@
 
 ## Purpose
 
-This read-only utility gathers public domain-registration, DNS, and IP-network registration context for domains in the private ChatGPT High/Medium shortlist. It selects rows whose current `provisional_outcome` is `high`, deduplicates registrable domains, and writes separate CSV and Markdown outputs.
+This read-only utility gathers public domain-registration, DNS, and IP-network registration context for domains in the private ChatGPT High/Medium shortlist. It selects rows whose current `provisional_outcome` is `high`, deduplicates registrable domains, and writes a detailed lookup CSV and Markdown report. Verified registrar and DNS provider context is also merged into the `Registrar-vs-DNS` column of the canonical `scores/HIGH_MEDIUM_CANDIDATES.csv`.
 
-It does **not** calculate, modify, or feed any lead score, qualification, ranking, contact field, or candidate record. DNS setup is recorded only as infrastructure/location context.
+It does **not** calculate or modify any lead score, qualification, ranking, contact field, or candidate identity. The only candidate CSV change is the `Registrar-vs-DNS` context column; rows without complete RDAP and DNS evidence remain blank. DNS setup is recorded only as infrastructure/location context.
 
 ## Data collected
 
@@ -36,7 +36,7 @@ The script processes domains one at a time in a single sequential loop. Within e
 
 Use **Actions → Domain registration and DNS context lookup → Run workflow** in the public repository. The `limit` input defaults to `0` (all unique High domains); a positive number limits the run for a small test.
 
-The workflow checks out the private `hometownredesign/website-lead-hunting-operations` repository on `git-chatgpt` using `PRIVATE_RESULTS_TOKEN`, reads `scores/HIGH_MEDIUM_CANDIDATES.csv`, and saves results only to the private branch:
+The workflow checks out the private `hometownredesign/website-lead-hunting-operations` repository on `git-chatgpt` using `PRIVATE_RESULTS_TOKEN`, reads and updates `scores/HIGH_MEDIUM_CANDIDATES.csv` on the private branch. It adds or updates `Registrar-vs-DNS` only when RDAP identifies a registrar and DNS lookup resolves a recognized provider. Detailed lookup outputs and a snapshot of the updated canonical CSV are also saved under:
 
 - `domain-registration-lookups/run-<workflow-run-id>/`
 - `domain-registration-lookups/latest/`
