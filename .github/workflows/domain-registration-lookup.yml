@@ -39,11 +39,19 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
           trigger = json.loads(Path("triggers/domain-registration-lookup.json").read_text(encoding="utf-8"))
           expected = {"action": "run_domain_registration_lookup", "source": "private_git_chatgpt_high_shortlist", "limit": 0, "test_id": "all-high-canonical-20270101"}
-          if trigger != expected:
+          allowed_keys = set(expected) | {"domain"}
+          if not isinstance(trigger, dict) or not set(trigger).issubset(allowed_keys):
               raise SystemExit("Unsupported domain lookup trigger")
+          if any(trigger.get(key) != value for key, value in expected.items() if key != "test_id"):
+              raise SystemExit("Unsupported domain lookup trigger")
+          if "domain" in trigger and (not isinstance(trigger["domain"], str) or not trigger["domain"].strip()):
+              raise SystemExit("Trigger domain must be a non-empty registrable domain")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write("LOOKUP_DOMAIN=" + trigger.get("domain", "").strip() + "\\n")
           print("Validated domain context lookup trigger.")
           PY
 
@@ -68,6 +76,7 @@ jobs:
         id: domain_lookup
         env:
           LOOKUP_LIMIT: ${{ github.event.inputs.limit || '0' }}
+          LOOKUP_DOMAIN: ${{ github.event.inputs.domain || '' }}
         run: |
           set -euo pipefail
           [[ "$LOOKUP_LIMIT" =~ ^[0-9]+$ ]]
@@ -85,6 +94,7 @@ jobs:
           from pathlib import Path
           from urllib.parse import urlsplit
           import tldextract
+          from tools.domain_registration_lookup import registrar_dns_value
 
           root = Path("operations-data")
           source = root / "scores/HIGH_MEDIUM_CANDIDATES.csv"
@@ -115,22 +125,21 @@ jobs:
               fields.append(column)
           high_rows = updated = unresolved = 0
           for row in rows:
-              if (row.get("provisional_outcome") or "").strip().lower() != "high":
+              outcomes = {
+                  (row.get("provisional_outcome") or "").strip().lower(),
+                  (row.get("final_outcome") or "").strip().lower(),
+              }
+              if "high" not in outcomes:
                   continue
               high_rows += 1
               result = results.get(domain_of(row.get("website_url", "")))
               if not result:
                   unresolved += 1
                   continue
-              if result.get("rdap_status") != "found" or result.get("dns_lookup_status") != "resolved":
+              value = registrar_dns_value(result)
+              if "unavailable (" in value and value.endswith("DNS: unavailable (query_error)"):
                   unresolved += 1
-                  continue
-              registrar = (result.get("registrar") or "").strip()
-              dns = (result.get("dns_provider_hint") or "").strip()
-              if not registrar or not dns or dns == "Unidentified / custom":
-                  unresolved += 1
-                  continue
-              row[column] = f"Registrar: {registrar}, DNS: {dns}"
+              row[column] = value
               updated += 1
           with source.open("w", encoding="utf-8", newline="") as handle:
               writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
